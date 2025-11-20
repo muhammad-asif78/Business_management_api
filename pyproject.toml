@@ -8,6 +8,7 @@ dependencies = [
     "alembic>=1.17.2",
     "bcrypt>=4.0.0",
     "fastapi>=0.121.2",
+    "fpdf2>=2.7.0",
     "passlib[bcrypt]>=1.7.4",
     "psycopg2>=2.9.11",
     "psycopg2-binary>=2.9.11",
@@ -15,5 +16,6 @@ dependencies = [
     "python-dotenv>=1.2.1",
     "python-jose[cryptography]>=3.5.0",
     "sqlalchemy>=2.0.44",
+    "supabase>=2.0.0",
     "uvicorn>=0.38.0",
 ]

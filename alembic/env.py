@@ -1,78 +1,89 @@
-from logging.config import fileConfig
+"""create roles table and link to users safely
 
-from sqlalchemy import engine_from_config
-from sqlalchemy import pool
+Revision ID: 29b0cc6d0720
+Revises: c2beea46630e
+Create Date: 2025-11-20
 
-from alembic import context
+"""
+from alembic import op
+import sqlalchemy as sa
+from sqlalchemy.sql import table, column
+from sqlalchemy import String, Integer
 
-# this is the Alembic Config object, which provides
-# access to the values within the .ini file in use.
-config = context.config
-
-# Interpret the config file for Python logging.
-# This line sets up loggers basically.
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
-
-# add your model's MetaData object here
-# for 'autogenerate' support
-# from myapp import mymodel
-# target_metadata = mymodel.Base.metadata
-target_metadata = None
-
-# other values from the config, defined by the needs of env.py,
-# can be acquired:
-# my_important_option = config.get_main_option("my_important_option")
-# ... etc.
+# revision identifiers, used by Alembic.
+revision = '29b0cc6d0720'
+down_revision = 'c2beea46630e'
+branch_labels = None
+depends_on = None
 
 
-def run_migrations_offline() -> None:
-    """Run migrations in 'offline' mode.
-
-    This configures the context with just a URL
-    and not an Engine, though an Engine is acceptable
-    here as well.  By skipping the Engine creation
-    we don't even need a DBAPI to be available.
-
-    Calls to context.execute() here emit the given string to the
-    script output.
-
-    """
-    url = config.get_main_option("sqlalchemy.url")
-    context.configure(
-        url=url,
-        target_metadata=target_metadata,
-        literal_binds=True,
-        dialect_opts={"paramstyle": "named"},
+def upgrade():
+    # -----------------------
+    # Create Roles Table
+    # -----------------------
+    op.create_table(
+        'roles',
+        sa.Column('id', sa.Integer, primary_key=True, autoincrement=True),
+        sa.Column('name', sa.String(length=255), nullable=False, unique=True),
+        sa.Column('description', sa.String(length=255), nullable=True),
     )
 
-    with context.begin_transaction():
-        context.run_migrations()
-
-
-def run_migrations_online() -> None:
-    """Run migrations in 'online' mode.
-
-    In this scenario we need to create an Engine
-    and associate a connection with the context.
-
-    """
-    connectable = engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
-        poolclass=pool.NullPool,
+    # Optional: insert default roles
+    roles_table = table(
+        'roles',
+        column('name', String),
+        column('description', String)
+    )
+    op.bulk_insert(
+        roles_table,
+        [
+            {'name': 'Admin', 'description': 'Administrator role'},
+            {'name': 'User', 'description': 'Regular user role'},
+            {'name': 'Manager', 'description': 'Manager role'},
+        ]
     )
 
-    with connectable.connect() as connection:
-        context.configure(
-            connection=connection, target_metadata=target_metadata
-        )
+    # -----------------------
+    # Add username column safely
+    # -----------------------
+    op.add_column('users', sa.Column('username', sa.String(length=255), nullable=True))
 
-        with context.begin_transaction():
-            context.run_migrations()
+    # Fill existing users with a default username if null
+    users_table = table('users', column('username', String))
+    op.execute(users_table.update().values(username='default_user'))
+
+    # Make the column NOT NULL now
+    op.alter_column('users', 'username', nullable=False)
+
+    # -----------------------
+    # Add role_id column safely
+    # -----------------------
+    op.add_column('users', sa.Column('role_id', sa.Integer, nullable=True))
+
+    # Optional: assign a default role to existing users (e.g., User role)
+    op.execute("UPDATE users SET role_id = 2 WHERE role_id IS NULL")  # assuming 'User' role has id=2
+
+    # Add foreign key constraint
+    op.create_foreign_key(
+        'fk_users_role_id_roles',
+        source_table='users',
+        referent_table='roles',
+        local_cols=['role_id'],
+        remote_cols=['id'],
+        ondelete='SET NULL'
+    )
+
+    # Make role_id NOT NULL if you want, otherwise keep nullable
+    op.alter_column('users', 'role_id', nullable=False)
 
 
-if context.is_offline_mode():
-    run_migrations_offline()
-else:
-    run_migrations_online()
+def downgrade():
+    # Drop foreign key first
+    op.drop_constraint('fk_users_role_id_roles', 'users', type_='foreignkey')
+
+    # Drop role_id and username columns
+    op.drop_column('users', 'role_id')
+    op.drop_column('users', 'username')
+
+    # Drop roles table
+    op.drop_table('roles')

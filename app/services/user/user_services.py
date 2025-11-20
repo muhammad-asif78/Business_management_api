@@ -1,6 +1,7 @@
 # app/services/user/user_services.py
 from sqlalchemy.orm import Session
-from app.models.user.user import User, UserRole
+from app.models.user.user import User
+from app.models.roles.role import Role
 from app.schemas.user.user import UserCreate, UserUpdate
 from app.core.security import hash_password
 
@@ -45,15 +46,24 @@ class UserService:
         if not name:
             name = data.email.split("@")[0]
         
+        # Validate role_id if provided
+        role_id = data.role_id
+        if role_id:
+            role = db.query(Role).filter(Role.id == role_id).first()
+            if not role:
+                raise ValueError(f"Role with id {role_id} not found")
+        
+        # Create user in database
         new_user = User(
             name=name,
             email=data.email,
             hashed_password=hash_password(data.password),
-            role=data.role
+            role_id=role_id
         )
         db.add(new_user)
         db.commit()
         db.refresh(new_user)
+        
         return new_user
 
     @staticmethod
@@ -82,8 +92,12 @@ class UserService:
             if existing:
                 raise ValueError(f"Email {data.email} is already taken")
             user.email = data.email
-        if data.role is not None:
-            user.role = data.role
+        if data.role_id is not None:
+            # Validate role_id
+            role = db.query(Role).filter(Role.id == data.role_id).first()
+            if not role:
+                raise ValueError(f"Role with id {data.role_id} not found")
+            user.role_id = data.role_id
         if data.password is not None:
             user.hashed_password = hash_password(data.password)
 
@@ -113,29 +127,29 @@ class UserService:
         return True
 
     @staticmethod
-    def assign_role(db: Session, user_id: int, role: UserRole) -> User:
+    def assign_role(db: Session, user_id: int, role_id: int) -> User:
         """
-        Assign a role to a user.
+        Assign a role to a user by role_id.
         Only admin can assign roles.
-        Valid roles: hr, manager, accounts (admin cannot be assigned via this endpoint)
         
         Args:
             db: Database session
             user_id: ID of user to assign role to
-            role: UserRole enum value
+            role_id: Role ID to assign
             
         Returns:
             Updated User object or None if user not found
         """
-        # Prevent assigning admin role via this endpoint (security)
-        if role == UserRole.admin:
-            raise ValueError("Cannot assign admin role via this endpoint")
-        
         user = db.query(User).filter(User.id == user_id).first()
         if not user:
             return None
         
-        user.role = role
+        # Validate role exists
+        role = db.query(Role).filter(Role.id == role_id).first()
+        if not role:
+            raise ValueError(f"Role with id {role_id} not found")
+        
+        user.role_id = role_id
         db.commit()
         db.refresh(user)
         return user

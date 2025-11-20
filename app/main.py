@@ -1,5 +1,13 @@
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
+import logging
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
 
 # Import HR sub-routers
 from app.api.v1.hr.hr_employee_router import router as hr_employee_router
@@ -19,6 +27,12 @@ from app.api.v1.accounts.expenses_router import router as accounts_expenses_rout
 
 # Import User router
 from app.api.v1.user.user_router import router as user_router
+
+# Import Roles router
+from app.api.v1.roles.roles_router import router as roles_router
+
+# Import Roles Initialization router
+from app.api.v1.roles_init import router as roles_init_router
 
 # Import Auth router
 from app.api.v1.auth import router as auth_router
@@ -55,6 +69,12 @@ app.include_router(auth_router, prefix="/api/v1/auth", tags=["Authentication"])
 # 2️⃣ Users routes (admin only)
 app.include_router(user_router, prefix="/api/v1/user", tags=["Users"])
 
+# 2️⃣ Roles routes (admin only)
+app.include_router(roles_router, prefix="/api/v1/roles", tags=["Roles"])
+
+# 2️⃣ Roles Initialization (public - for seeding roles)
+app.include_router(roles_init_router, prefix="/api/v1", tags=["Roles Initialization"])
+
 # 3️⃣ HR sub-routers
 app.include_router(hr_employee_router, prefix="/api/v1/hr/employees", tags=["HR Employees"])
 app.include_router(documents_router, prefix="/api/v1", tags=["HR Documents"])
@@ -86,7 +106,7 @@ def profile(current_user=Depends(get_current_user)):
         "message": f"Hello {current_user.email}",
         "id": current_user.id,
         "name": current_user.name,
-        "role": current_user.role.value if hasattr(current_user.role, 'value') else str(current_user.role)
+        "role": current_user.role.name if current_user.role else None
     }
 
 # -------------------- Role-based example endpoints --------------------
